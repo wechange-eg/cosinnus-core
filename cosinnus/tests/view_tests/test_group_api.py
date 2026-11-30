@@ -76,6 +76,7 @@ class GroupSettingsAPITest(APITestCase):
         self.assertEqual(
             data,
             {
+                'id': self.test_group.pk,
                 'name': self.test_group.name,
                 'url': self.test_group.get_absolute_url(),
                 'topics': [1, 2],

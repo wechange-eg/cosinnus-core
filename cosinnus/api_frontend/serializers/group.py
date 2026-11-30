@@ -13,6 +13,7 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
     """Serializer for group settings"""
 
     # group properties
+    id = serializers.IntegerField(read_only=True)
     name = serializers.CharField(read_only=True)
     url = serializers.URLField(source='get_absolute_url', read_only=True)
     topics = serializers.MultipleChoiceField(
@@ -43,6 +44,7 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = get_cosinnus_group_model()
         fields = [
+            'id',
             'name',
             'url',
             'topics',
