@@ -281,7 +281,7 @@ def update_group_last_activity(group, force_ignore_compution_window=False):
         group.update_last_activity(group.last_modified)
 
     # membership changes, only count actual memberships, not requests!
-    if group.memberships.exists():
+    if group.memberships.filter(status__in=MEMBER_STATUS).exists():
         last_membership_activity = group.memberships.filter(status__in=MEMBER_STATUS).latest('date').date
         last_activity = max(group.last_activity, last_membership_activity)
         if last_activity > group.last_activity:
