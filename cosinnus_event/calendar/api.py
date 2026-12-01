@@ -88,6 +88,7 @@ class CosinnusCalendarViewSet(ViewSetActionMixin, CosinnusCalendarListDateRangeQ
 
     group = None
     date_range_params = None
+    include_reflections = False
 
     def get_serializer_class(self):
         """Use different serializer for list action."""
@@ -108,12 +109,17 @@ class CosinnusCalendarViewSet(ViewSetActionMixin, CosinnusCalendarListDateRangeQ
             raise NotFound()
         return super().initial(request, *args, **kwargs)
 
+    def list(self, request, *args, **kwargs):
+        self.include_reflections = request.query_params.get('reflections') == 'true'
+        return super().list(request, *args, **kwargs)
+
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             # queryset just for schema generation metadata
             return Event.objects.none()
         queryset = Event.objects.filter(group=self.group)
-        queryset = MixReflectedObjectsMixin().mix_queryset(queryset, Event, self.group)
+        if self.include_reflections:
+            queryset = MixReflectedObjectsMixin().mix_queryset(queryset, Event, self.group)
         queryset = queryset.prefetch_related('media_tag', 'attendances')
         queryset = queryset.filter(
             media_tag__visibility=BaseTagObject.VISIBILITY_ALL, state=Event.STATE_SCHEDULED, is_hidden_group_proxy=False
