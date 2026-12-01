@@ -232,6 +232,17 @@ def remove_user_from_admin_group(userid: str) -> OCSResponse:
     return remove_user_from_group(userid, 'admin')
 
 
+def get_group_users(groupid):
+    response = _response_or_raise(
+        requests.get(
+            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/ocs/v2.php/cloud/groups/{groupid}/users?format=json',
+            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+            headers=HEADERS,
+        )
+    )
+    return response.data and response.data.get('users', []) or []
+
+
 def create_group(groupid: str) -> Optional[OCSResponse]:
     try:
         return _response_or_raise(
