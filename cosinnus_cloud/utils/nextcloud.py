@@ -502,6 +502,20 @@ def delete_groupfolder(folder_id: int) -> bool:
     return response.data and response.data.get('success', False) is True
 
 
+def get_groupfolders():
+    """Return data for all groups folders.
+    :return List of group folder data.
+    """
+    response = _response_or_raise(
+        requests.get(
+            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/apps/groupfolders/folders',
+            headers=HEADERS,
+            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+        )
+    )
+    return response.data and list(response.data.values()) or []
+
+
 def files_search(
     folder_name=None,
     timeout=settings.COSINNUS_CLOUD_NEXTCLOUD_REQUEST_TIMEOUT,
