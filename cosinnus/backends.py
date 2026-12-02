@@ -11,7 +11,13 @@ from django.core.mail.backends.smtp import EmailBackend
 from django.core.mail.message import sanitize_address
 from django.utils.encoding import force_str
 from elasticsearch.exceptions import TransportError
-from haystack.backends.elasticsearch7_backend import Elasticsearch7SearchBackend, Elasticsearch7SearchEngine
+from haystack.backends.elasticsearch7_backend import (
+    Elasticsearch7SearchBackend,
+    Elasticsearch7SearchEngine,
+    elasticsearch,
+)
+from haystack.constants import DJANGO_CT
+from haystack.utils import get_identifier, get_model_ct
 from urllib3.exceptions import ConnectionError, ProtocolError
 
 from cosinnus.conf import settings
@@ -204,6 +210,121 @@ class RobustElasticSearchBackend(Elasticsearch7SearchBackend):
         }
 
         super(RobustElasticSearchBackend, self).__init__(*args, **options)
+
+    def more_like_this(
+        self,
+        model_instance,
+        additional_query_string=None,
+        start_offset=0,
+        end_offset=None,
+        models=None,
+        limit_to_registered_models=None,
+        result_class=None,
+        field_names=None,
+        **kwargs,
+    ):
+        """
+        Override the django haystack function to add some args of our own.
+        @param field_names: if supplied as a list of string field names, replaces the by-default only matched
+          field name 'text'. Note: Even if the default is chosen, other boosted fields seem to be taken into
+          consideration for the more-like-this query though!
+        """
+        from haystack import connections
+
+        if not self.setup_complete:
+            self.setup()
+
+        # Deferred models will have a different class ("RealClass_Deferred_fieldname")
+        # which won't be in our registry:
+        model_klass = model_instance._meta.concrete_model
+
+        index = connections[self.connection_alias].get_unified_index().get_index(model_klass)
+        if not field_names:
+            field_names = [index.get_content_field()]
+        # TODO: if we need this, take this from a const field on the instance model class if it is set!
+
+        params = {}
+
+        if start_offset is not None:
+            params['from_'] = start_offset
+
+        if end_offset is not None:
+            params['size'] = end_offset - start_offset
+
+        doc_id = get_identifier(model_instance)
+
+        # TODO: put these in the model / index class as constants, or channel them through the multiple haystack classes
+        field_names = ['rec_topics', 'rec_likes']
+
+        # TODO: tweak minimum_should_match! 1 is fine if used with vector fields
+        #  like field_names = ['rec_topics', 'rec_likes'], but if we use 'text' as well, it produces bloated results
+        try:
+            # More like this Query
+            # https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-mlt-query.html
+            mlt_query = {
+                'query': {
+                    'more_like_this': {
+                        'fields': field_names,
+                        'like': [
+                            {
+                                '_index': self.index_name,
+                                '_id': doc_id,
+                            },
+                        ],
+                        # SASCHAS edit with term frequency
+                        'min_term_freq': 1,
+                        'min_doc_freq': 1,
+                        'minimum_should_match': 1,
+                    }
+                }
+            }
+
+            narrow_queries = []
+
+            if additional_query_string and additional_query_string != '*:*':
+                additional_filter = {'query_string': {'query': additional_query_string}}
+                narrow_queries.append(additional_filter)
+
+            if limit_to_registered_models is None:
+                limit_to_registered_models = getattr(settings, 'HAYSTACK_LIMIT_TO_REGISTERED_MODELS', True)
+
+            if models and len(models):
+                model_choices = sorted(get_model_ct(model) for model in models)
+            elif limit_to_registered_models:
+                # Using narrow queries, limit the results to only models handled
+                # with the current routers.
+                model_choices = self.build_models_list()
+            else:
+                model_choices = []
+
+            if len(model_choices) > 0:
+                model_filter = {'terms': {DJANGO_CT: model_choices}}
+                narrow_queries.append(model_filter)
+
+            if len(narrow_queries) > 0:
+                mlt_query = {
+                    'query': {
+                        'bool': {
+                            'must': mlt_query['query'],
+                            'filter': {'bool': {'must': list(narrow_queries)}},
+                        }
+                    }
+                }
+
+            raw_results = self.conn.search(body=mlt_query, index=self.index_name, _source=True, **params)
+        except elasticsearch.TransportError as e:
+            if not self.silently_fail:
+                raise
+
+            self.log.error(
+                "Failed to fetch More Like This from Elasticsearch for document '%s': %s",
+                doc_id,
+                e,
+                exc_info=True,
+            )
+            raw_results = {}
+
+        return self._process_results(raw_results, result_class=result_class)
 
     def build_schema(self, *args, **kwargs):
         """Use the standard search_analyzer for ngram fields, so the search query itself won't be n-gramed"""
