@@ -30,6 +30,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from django_countries.fields import CountryField
 from django_prometheus.models import ExportModelOperationsMixin
+from haystack.query import SearchQuerySet
 from timezone_field import TimeZoneField
 
 from cosinnus.conf import settings
@@ -108,6 +109,65 @@ class BaseUserProfileManager(models.Manager):
         raise TypeError('user must be of type int or Model but is %s' % type(user))
 
     def get_recommendations(self, user):
+        # return self.get_recommendations_from_db(user)
+        return self.get_recommendations_from_index(user)
+
+    def get_recommendations_from_index(self, user):
+        profile = user.cosinnus_profile
+        MAX_RECOMMENDATIONS = 10
+        MAX_DISTANCE_CANDIDATES = 100
+
+        from cosinnus.forms.search import filter_searchqueryset_for_portal, filter_searchqueryset_for_read_access
+
+        sqs = SearchQuerySet().models(get_user_profile_model()).more_like_this(profile)
+        sqs = filter_searchqueryset_for_read_access(sqs, user)
+        sqs = filter_searchqueryset_for_portal(sqs, portals=[CosinnusPortal.get_current().id])
+
+        # TODO exclude own instance? or does more like this do this automatically?
+
+        # TODO filter for location, but don't do this for users, only for events etc
+        do_rank_location = False
+
+        # filter for location if user has one in its profile
+        if (
+            do_rank_location
+            and sqs.count() > 0
+            and profile.media_tag
+            and profile.media_tag.location_lat
+            and profile.media_tag.location_lon
+        ):
+            import math
+
+            from django.contrib.gis.geos import Point
+
+            user_location_point = Point(profile.location_lon, profile.location_lat)
+            sqs = sqs.distance('location', user_location_point)
+            # use only the top 100 or so candidates
+            candidates = sqs[:MAX_DISTANCE_CANDIDATES]
+
+            # Re-score in Python by distance: Combines Haystack relevance score with exponential decay
+            def calculate_combined_score(result):
+                relevance_score = result.score or 1.0
+                km = result.distance.km if result.distance else 0
+                # Exponential decay multiplier (halves score roughly every 50 km)
+                location_multiplier = math.exp(-km / 72.0)
+                return relevance_score * location_multiplier
+
+            candidates = sorted(candidates, key=calculate_combined_score, reverse=True)
+        else:
+            candidates = sqs[:MAX_RECOMMENDATIONS]
+
+        # TODO select found search profiles for simplicity
+        profile_queryset = self.prefetch_related('user')
+        profile_queryset = profile_queryset.filter(id__in=[sqs_profile.pk for sqs_profile in candidates])
+        # reorder the model instances in the same order as the sqs candidates
+        profile_map = dict([(profile.pk, profile) for profile in profile_queryset])
+        # FIXME later on use a recommendation serializer that can handle both userprofiles and searched user indexes
+
+        ret = [profile_map.get(int(sqs_profile.pk)) for sqs_profile in candidates]
+        return ret
+
+    def get_recommendations_from_db(self, user):
         # prefetch user
         queryset = self.prefetch_related('user')
 

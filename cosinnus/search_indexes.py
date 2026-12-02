@@ -28,6 +28,7 @@ from cosinnus.utils.search import (
     TimezoneAwareHaystackDateTimeField,
 )
 from cosinnus.utils.user import filter_active_users, filter_portal_users, is_user_active
+from cosinnus.views.user_match import get_hashed_user_likes
 from cosinnus_organization.models import CosinnusOrganization
 
 
@@ -322,7 +323,26 @@ class UserProfileIndex(
     user_id = indexes.IntegerField(model_attr='user__id')
     created = TimezoneAwareHaystackDateTimeField(model_attr='user__date_joined')
 
+    # recommendation and similarity-related index fields
+    rec_topics = indexes.MultiValueField(boost=10.0)
+    rec_likes = indexes.MultiValueField(boost=10.0)
+
     local_cached_attrs = ['_memberships_count']
+
+    def prepare_rec_topics(self, obj):
+        # prefix topic IDs with string namespace so ids are analyzed as tokens rather than numbers
+        topic_tokens = []
+        if obj.media_tag.topics:
+            topic_tokens = [f'rec_topic_{topic_id}' for topic_id in obj.media_tag.topics.split(',')]
+        return topic_tokens
+
+    def prepare_rec_likes(self, obj):
+        # prefix like IDs with string namespace so ids are analyzed as tokens rather than numbers
+        like_tokens = []
+        all_user_likes = get_hashed_user_likes()
+        if obj.user.id in all_user_likes:
+            like_tokens = list(all_user_likes.get(obj.user.id))
+        return like_tokens
 
     def prepare_portals(self, obj):
         return list(obj.user.cosinnus_portal_memberships.values_list('group_id', flat=True))
@@ -375,7 +395,8 @@ class UserProfileIndex(
     def index_queryset(self, using=None):
         qs = self.get_model().objects.all()
         qs = filter_active_users(qs, filter_on_user_profile_model=True)
-        qs = qs.select_related('user').all()
+        # select user object and media_tag which will definitely be accessed in prepare methods
+        qs = qs.select_related('user', 'media_tag')
         return qs
 
     def should_update(self, instance, **kwargs):

@@ -48,20 +48,6 @@ class UserMatchListView(RequireLoggedInMixin, ListView):
                 return redirect(like_from.get_absolute_url())
         return super().get(request, *args, **kwargs)
 
-    def get_hashed_likes(self):
-        """Returns a dict with all likes by all users. The likes are stored in a hashed string format."""
-        cache_key = USER_MATCH_LIKES_CACHE_KEY % (CosinnusPortal.get_current().id)
-        likes_by_user = cache.get(cache_key)
-        if not likes_by_user:
-            likes_by_user = {}
-            values_liked = LikeObject.objects.filter(liked=True).values_list('user', 'content_type', 'object_id')
-            for user, content_type, object_id in values_liked:
-                if user not in likes_by_user:
-                    likes_by_user[user] = set()
-                likes_by_user[user].add(f'{content_type}::{object_id}')
-            cache.set(cache_key, likes_by_user, USER_MATCH_LIKES_CACHE_TIMEOUT)
-        return likes_by_user
-
     # TODO: cache after!
     def get_scored_user_profiles(self):
         # exclude self
@@ -98,7 +84,7 @@ class UserMatchListView(RequireLoggedInMixin, ListView):
         user_profiles = user_profiles.filter(user_id__in=checked_for_visibility_users)
 
         # get likes for all users to avoid queries per user.
-        user_likes = self.get_hashed_likes()
+        user_likes = get_hashed_user_likes()
 
         # get request user likes and tags
         request_user_likes = user_likes.get(self.request.user.id, set())
@@ -328,3 +314,24 @@ def match_create_view(request):
 
 
 user_match_list_view = UserMatchListView.as_view()
+
+
+def get_hashed_user_likes():
+    """Returns a dict with all likes by all users. The likes are stored in a hashed string format."""
+    cache_key = USER_MATCH_LIKES_CACHE_KEY % (CosinnusPortal.get_current().id)
+    likes_by_user = cache.get(cache_key)
+    if not likes_by_user:
+        likes_by_user = {}
+        values_liked = LikeObject.objects.filter(liked=True).values_list('user', 'content_type', 'object_id')
+        for user, content_type, object_id in values_liked:
+            if user not in likes_by_user:
+                likes_by_user[user] = set()
+            likes_by_user[user].add(f'like__{content_type}_{object_id}')
+        cache.set(cache_key, likes_by_user, USER_MATCH_LIKES_CACHE_TIMEOUT)
+    return likes_by_user
+
+
+def clear_hashed_user_likes_cache():
+    """Clears the cache used for `get_hashed_user_likes()`. Should be used after likes change."""
+    cache_key = USER_MATCH_LIKES_CACHE_KEY % (CosinnusPortal.get_current().id)
+    cache.delete(cache_key)

@@ -44,6 +44,7 @@ from cosinnus.utils.permissions import check_object_likefollowstar_access, check
 from cosinnus.utils.urls import safe_redirect
 from cosinnus.views.mixins.group import RequireCreateObjectsInMixin
 from cosinnus.views.user import send_user_email_to_verify
+from cosinnus.views.user_match import clear_hashed_user_likes_cache
 from cosinnus_message.rocket_chat import RocketChatConnection, RocketChatDownException
 
 
@@ -454,6 +455,11 @@ def do_likefollowstar(request, **kwargs):
     was_liked, was_followed, was_starred = apply_likefollowstar_object(
         obj, request.user, like=like, follow=follow, star=star
     )
+
+    # clear likes cache for user and reindex their profile (for recommendations)
+    if like is not UNSPECIFIED:
+        clear_hashed_user_likes_cache()
+        request.user.cosinnus_profile.update_index()
 
     return JsonResponse({'liked': was_liked, 'followed': was_followed, 'starred': was_starred})
 
