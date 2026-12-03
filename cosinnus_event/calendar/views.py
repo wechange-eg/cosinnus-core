@@ -9,7 +9,8 @@ from cosinnus.conf import settings
 from cosinnus.models import BaseTagObject
 from cosinnus.utils.permissions import check_ug_admin, check_ug_membership
 from cosinnus.utils.urls import group_aware_reverse
-from cosinnus.views.mixins.group import DipatchGroupURLMixin, RequireAdminMixin
+from cosinnus.views.mixins.group import DipatchGroupURLMixin, RequireAdminMixin, RequireLoggedInMixin
+from cosinnus.views.user_dashboard import UserDashboardGuestRedirectMixin
 from cosinnus_event.calendar.integration import CosinnusCalendarIntegrationHandler
 
 logger = logging.getLogger(__name__)
@@ -148,3 +149,10 @@ class CosinnusCalendarMigrateView(RequireAdminMixin, TemplateView):
 
 
 calendar_migrate_view = CosinnusCalendarMigrateView.as_view()
+
+
+class CosinnusPersonalCalendarView(RequireLoggedInMixin, UserDashboardGuestRedirectMixin, TemplateView):
+    template_name = 'cosinnus_event/calendar/personal_calendar.html'
+
+
+personal_calendar_view = CosinnusPersonalCalendarView.as_view()

@@ -1,5 +1,3 @@
-import logging
-
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
@@ -12,8 +10,6 @@ from cosinnus.utils.group import get_cosinnus_group_model
 from cosinnus_cloud.hooks import get_nc_user_id
 from cosinnus_cloud.utils import nextcloud
 from cosinnus_cloud.utils.nextcloud import OCSException
-
-logger = logging.getLogger('cosinnus')
 
 
 class Command(BaseCommand):
@@ -72,10 +68,6 @@ class Command(BaseCommand):
                             raise
                         errors += 1
                         self.stdout.write('Error (get_group_users): Exception: ' + str(e))
-                        logger.error(
-                            'Nextcloud sync_nextcloud_group_members - get_group_users Exception!',
-                            extra={'exc': e, 'group': str(group)},
-                        )
                         continue
 
                     # delete cloud group users that are not in portal group
@@ -100,10 +92,6 @@ class Command(BaseCommand):
                                     raise
                                 errors += 1
                                 self.stdout.write('Error (remove_user_from_group): Exception: ' + str(e))
-                                logger.error(
-                                    'Nextcloud sync_nextcloud_group_members - remove_user_from_group Exception!',
-                                    extra={'exc': e, 'group': str(group), 'user': user_id},
-                                )
                                 continue
 
                     # add missing users portal group usrs to nextcloud group
@@ -128,10 +116,6 @@ class Command(BaseCommand):
                                     raise
                                 errors += 1
                                 self.stdout.write('Error (add_user_to_group): Exception: ' + str(e))
-                                logger.error(
-                                    'Nextcloud sync_nextcloud_group_members - add_user_to_group Exception!',
-                                    extra={'exc': e, 'group': str(group), 'user': user_id},
-                                )
                                 continue
 
                 self.stdout.write(

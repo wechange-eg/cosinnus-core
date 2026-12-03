@@ -8064,6 +8064,9 @@ msgstr "Mehrere Auswahlen sind möglich"
 msgid "Must supply either a URL or File"
 msgstr "Eine URL oder Datei muss angegeben sein"
 
+msgid "My Calendars"
+msgstr "Meine Kalender"
+
 #. Translators: __INCLUDE_JS_PO__
 msgid "My Cloud Files"
 msgstr "Meine Cloud-Dateien"

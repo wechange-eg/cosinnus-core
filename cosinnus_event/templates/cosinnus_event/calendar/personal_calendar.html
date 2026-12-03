@@ -1,0 +1,12 @@
+{% extends "cosinnus/base.html" %}
+{% load i18n static cosinnus_tags %}
+
+{% block page_title %}{% trans "My Calendars" %}{% endblock page_title %}
+
+{% block leftnav %}
+    {% include 'cosinnus/v3/personal_dashboard_leftnav.html' %}
+{% endblock leftnav %}
+
+{% block content %}
+    <div id="personal-calendar-root"></div>
+{% endblock content %}

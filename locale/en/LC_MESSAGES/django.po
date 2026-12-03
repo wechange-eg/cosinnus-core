@@ -7447,6 +7447,9 @@ msgstr ""
 msgid "Must supply either a URL or File"
 msgstr ""
 
+msgid "My Calendars"
+msgstr ""
+
 #. Translators: __INCLUDE_JS_PO__
 msgid "My Cloud Files"
 msgstr ""
