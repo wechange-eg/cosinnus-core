@@ -60,6 +60,7 @@ from cosinnus.views import (
     widget,
 )
 from cosinnus_conference.api.views import ConferenceViewSet, PublicConferenceViewSet
+from cosinnus_event.calendar.views import personal_calendar_view
 from cosinnus_organization.api.views import OrganizationViewSet
 
 app_name = 'cosinnus'
@@ -447,6 +448,12 @@ if getattr(settings, 'COSINNUS_USE_V3_PERSONAL_DASHBOARD', False):
     if not getattr(settings, 'COSINNUS_V3_PERSONAL_DASHBOARD_TEST_PHASE', False):
         urlpatterns += [
             path(f'{dashboard_url}/', RedirectView.as_view(url='/personal/dashboard/', permanent=False)),
+        ]
+
+    if getattr(settings, 'COSINNUS_EVENT_V3_CALENDAR_ENABLED', False):
+        # add personal calendar
+        urlpatterns += [
+            path('personal/calendar/', personal_calendar_view, name='personal-calendar'),
         ]
 
 # load the v2 dashboard alongside the v3 dashboard if the v3 dashboard is in test phase

@@ -241,6 +241,15 @@ class SpacesView(FilterBlacklistedItemsMixin, MyGroupsClusteredMixin, APIView):
                     id='PersonalDashboard',
                 )
             ]
+            if settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED:
+                personal_space_items += [
+                    MenuItem(
+                        _('My Calendars'),
+                        reverse('cosinnus:personal-calendar'),
+                        'fa-calendar',
+                        id='MyCalendars',
+                    )
+                ]
             personal_space = {
                 'header': _('Personal Space'),
                 'items': self.filter_items_for_blacklisted_urls(personal_space_items),

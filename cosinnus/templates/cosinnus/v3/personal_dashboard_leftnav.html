@@ -1,0 +1,45 @@
+{% load i18n static cosinnus_tags widget_tweaks %}
+
+{% url 'cosinnus:user-dashboard' as personal_dashboard_page %}
+{% if SETTINGS.COSINNUS_EVENT_V3_CALENDAR_ENABLED %}
+    {% url 'cosinnus:personal-calendar' as personal_calendar_page %}
+{% endif %}
+
+
+<button type="button" class="btn w100 btn-{% if request.path == personal_dashboard_page %}extra-{% endif %}emphasized fine-space" href="{{ personal_dashboard_page }}{% add_current_params %}">
+    <ul class="media-list">
+        <li class="media">
+            <span class="pull-left">
+                <i class="fa fa-fw fa-th-large"></i>
+            </span>
+            <span class="pull-right">
+                {% if request.path == personal_dashboard_page %}
+                    <i class="fa fa-caret-right"></i>
+                {% endif %}
+            </span>
+            <div class="media-body">
+                {% trans "Personal Dashboard" %}
+            </div>
+        </li>
+    </ul>
+</button>
+
+{% if SETTINGS.COSINNUS_EVENT_V3_CALENDAR_ENABLED %}
+<button type="button" class="btn w100 btn-{% if request.path == personal_calendar_page %}extra-{% endif %}emphasized fine-space" href="{{ personal_calendar_page }}{% add_current_params %}">
+    <ul class="media-list">
+        <li class="media">
+            <span class="pull-left">
+                <i class="fa fa-calendar"></i>
+            </span>
+            <span class="pull-right">
+                {% if request.path == personal_calendar_page %}
+                    <i class="fa fa-caret-right"></i>
+                {% endif %}
+            </span>
+            <div class="media-body">
+                {% trans "My Calendars" %}
+            </div>
+        </li>
+    </ul>
+</button>
+{% endif %}
