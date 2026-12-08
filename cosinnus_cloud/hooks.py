@@ -176,9 +176,14 @@ def get_email_for_user(user):
     return email
 
 
-def generate_group_nextcloud_id(group, save=True, force_generate=False):
-    """See `generate_group_nextcloud_field`"""
-    return generate_group_nextcloud_field(group, 'nextcloud_group_id', save=save, force_generate=force_generate)
+def generate_group_nextcloud_id(group, save=True):
+    """See `generate_group_nextcloud_field`
+    Note: As we added the group-id in generate_group_nextcloud_field's name generation, the nextcloud_group_id should
+          never be regenerated, as it would create a new group. We use "force_generate=False" here.
+    """
+    return generate_group_nextcloud_field(
+        group, 'nextcloud_group_id', save=save, force_generate=False, add_group_id_prefix=True
+    )
 
 
 def generate_group_nextcloud_groupfolder_name(group, save=True, force_generate=False):
@@ -186,7 +191,7 @@ def generate_group_nextcloud_groupfolder_name(group, save=True, force_generate=F
     return generate_group_nextcloud_field(group, 'nextcloud_groupfolder_name', save=save, force_generate=force_generate)
 
 
-def generate_group_nextcloud_field(group, field, save=True, force_generate=False):
+def generate_group_nextcloud_field(group, field, save=True, force_generate=False, add_group_id_prefix=False):
     """If one doesn't yet exist, generates, saves and returns
     a unique file-system-valid id that is used for both the
     nextcloud group and group folder for this group.
@@ -196,13 +201,21 @@ def generate_group_nextcloud_field(group, field, save=True, force_generate=False
         either `nextcloud_group_id` or `nextcloud_groupfolder_name`
     @param save: If True, the group field will be saved to DB after generation
     @param force_generate: Generates a new id, even if one already exists
+    @param add_group_id_prefix: Adds the group-id as prefix to the generated field
     """
     if hasattr(group, field) and getattr(group, field) and not force_generate:
         return getattr(group, field)
 
+    # clean up name
     filtered_name = str(group.name).strip().replace(' ', '-----')
     filtered_name = re.sub(r'(?u)[^\w-]', '', filtered_name)
     filtered_name = filtered_name.replace('-----', ' ').strip()
+
+    # add group id prefix to ensure unique groups / folders
+    if add_group_id_prefix:
+        filtered_name = f'{group.id} - {filtered_name}'
+
+    # add group / project prefix
     if getattr(settings, 'COSINNUS_CLOUD_PREFIX_GROUP_FOLDERS', False):
         filtered_name = '%s %s' % (
             'G - ' if group.type == get_cosinnus_group_model().TYPE_SOCIETY else 'P - ',
@@ -210,6 +223,7 @@ def generate_group_nextcloud_field(group, field, save=True, force_generate=False
         )
     elif not filtered_name or is_number(filtered_name):
         filtered_name = 'Folder' + filtered_name
+
     # max length for nextcloud groups (group folders could be longer, but lets keep it like that)
     filtered_name = filtered_name[:64].strip()
 
