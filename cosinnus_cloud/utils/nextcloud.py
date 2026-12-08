@@ -233,6 +233,10 @@ def remove_user_from_admin_group(userid: str) -> OCSResponse:
 
 
 def get_group_users(groupid):
+    """Get the Nextcloud group users.
+    :param groupid: Nextcloud group id
+    :return List of Nextcloud user id, or emtpy list.
+    """
     response = _response_or_raise(
         requests.get(
             f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/ocs/v2.php/cloud/groups/{groupid}/users?format=json',
