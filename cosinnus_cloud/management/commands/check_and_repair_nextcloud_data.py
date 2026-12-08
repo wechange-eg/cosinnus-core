@@ -37,7 +37,8 @@ class Command(BaseCommand):
                 self.stdout.write(
                     self.style.ERROR(
                         f'{"[dry-run] " if dry_run else ""}[critical] '
-                        f'Groupfolder "{group_folder_name} ({group_folder_id})" has multiple groups assigned!'
+                        f'Groupfolder "{group_folder_name} ({group_folder_id})" has multiple groups assigned '
+                        f'({nc_groups})!'
                     )
                 )
                 continue
@@ -56,17 +57,23 @@ class Command(BaseCommand):
             if len(nc_groups) == 1:
                 # check assigned group
                 nc_group_id = nc_groups[0]
-                if folder_group.nextcloud_group_id != nc_group_id:
+                if not folder_group.nextcloud_group_id:
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f'{"[dry-run] " if dry_run else ""}[error] '
+                            f'Groupfolder "{group_folder_name} ({group_folder_id})" groups ({folder_group.name} '
+                            f'[{folder_group.pk}]) nextcloud_group_id is None!'
+                        )
+                    )
+                elif folder_group.nextcloud_group_id != nc_group_id:
                     self.stdout.write(
                         self.style.ERROR(
                             f'{"[dry-run] " if dry_run else ""}[critical] '
                             f'Groupfolder "{group_folder_name} ({group_folder_id})" group "{nc_group_id}" does not '
-                            f'match groups ({folder_group.name} {folder_group.pk}) nextcloud_group_id '
+                            f'match groups ({folder_group.name} [{folder_group.pk}]) nextcloud_group_id '
                             f'"{folder_group.nextcloud_group_id}"!'
                         )
                     )
-                    continue
-
             else:
                 # check unassigned group by mount_point name
                 if group_folder_name not in [folder_group.nextcloud_groupfolder_name, folder_group.nextcloud_group_id]:
@@ -79,4 +86,3 @@ class Command(BaseCommand):
                             f'({folder_group.nextcloud_groupfolder_name})!'
                         )
                     )
-                    continue
