@@ -317,7 +317,8 @@ user_match_list_view = UserMatchListView.as_view()
 
 
 def get_hashed_user_likes():
-    """Returns a dict with all likes by all users. The likes are stored in a hashed string format."""
+    """Returns a dict with all likes by all users. The likes are stored in a hashed string format
+    of the format like_CONTENTTYPEID_CONTENTID, i.e. `'like_40_1289'`."""
     cache_key = USER_MATCH_LIKES_CACHE_KEY % (CosinnusPortal.get_current().id)
     likes_by_user = cache.get(cache_key)
     if not likes_by_user:
@@ -326,7 +327,7 @@ def get_hashed_user_likes():
         for user, content_type, object_id in values_liked:
             if user not in likes_by_user:
                 likes_by_user[user] = set()
-            likes_by_user[user].add(f'like__{content_type}_{object_id}')
+            likes_by_user[user].add(f'like_{content_type}_{object_id}')
         cache.set(cache_key, likes_by_user, USER_MATCH_LIKES_CACHE_TIMEOUT)
     return likes_by_user
 

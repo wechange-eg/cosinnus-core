@@ -220,14 +220,12 @@ class RobustElasticSearchBackend(Elasticsearch7SearchBackend):
         models=None,
         limit_to_registered_models=None,
         result_class=None,
-        field_names=None,
         **kwargs,
     ):
         """
-        Override the django haystack function to add some args of our own.
-        @param field_names: if supplied as a list of string field names, replaces the by-default only matched
-          field name 'text'. Note: Even if the default is chosen, other boosted fields seem to be taken into
-          consideration for the more-like-this query though!
+        Override the django haystack function to add some functionality of our own.
+        Since handing over additional args to this function would require several class interface changes,
+        we hand over the more-like-this settings and flavor via attributes of the search index class `index`.
         """
         from haystack import connections
 
@@ -239,9 +237,18 @@ class RobustElasticSearchBackend(Elasticsearch7SearchBackend):
         model_klass = model_instance._meta.concrete_model
 
         index = connections[self.connection_alias].get_unified_index().get_index(model_klass)
+        
+        # cosinnus addition: allow specifying field names for the MLT query
+        field_names = None
+        index_defined_field_names = getattr(index, 'REC_MORE_LIKE_THIS_FIELD_NAMES', None)
+        if index_defined_field_names:
+            if not isinstance(index_defined_field_names, (list, tuple)):
+                logger.error(f'Misconfigured: {str(index)} definition of REC_MORE_LIKE_THIS_FIELD_NAMES ignored '
+                             f'because it was not a list or tuple.')
+            field_names = index_defined_field_names
         if not field_names:
             field_names = [index.get_content_field()]
-        # TODO: if we need this, take this from a const field on the instance model class if it is set!
+            
 
         params = {}
 
@@ -252,12 +259,10 @@ class RobustElasticSearchBackend(Elasticsearch7SearchBackend):
             params['size'] = end_offset - start_offset
 
         doc_id = get_identifier(model_instance)
-
-        # TODO: put these in the model / index class as constants, or channel them through the multiple haystack classes
-        field_names = ['rec_topics', 'rec_likes']
-
-        # TODO: tweak minimum_should_match! 1 is fine if used with vector fields
-        #  like field_names = ['rec_topics', 'rec_likes'], but if we use 'text' as well, it produces bloated results
+        
+        # TODO: make multi-query out of this with a list of 'more_like_this' queries with boost values of the boost
+        # in the indexes.MultiValueField boost value and combined with a should clause
+        
         try:
             # More like this Query
             # https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-mlt-query.html
@@ -271,9 +276,17 @@ class RobustElasticSearchBackend(Elasticsearch7SearchBackend):
                                 '_id': doc_id,
                             },
                         ],
-                        # SASCHAS edit with term frequency
+                        # cosinnus: minimum term frequency is 1 because we match sparse feature vectors and not
+                        # document texts
                         'min_term_freq': 1,
+                        # cosinnus: minimum document frequency is kept at 1 because rare matches should still count.
+                        # e.g. if the source user and a recommendation candidate are the only ones attending an event,
+                        # that preference match should still be included in the recommendation consideration.
                         'min_doc_freq': 1,
+                        # cosinnus: how many features must overlap between the source and a candidate to cause
+                        # a recommendation. e.g. with `1`, a single matching liked content would be enough
+                        # we set this to be a minimum of 1 to get exhaustive recommendations since we always display
+                        # the n highest only
                         'minimum_should_match': 1,
                     }
                 }
