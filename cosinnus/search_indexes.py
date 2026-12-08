@@ -3,6 +3,8 @@ from __future__ import unicode_literals
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.timezone import now
 from haystack import indexes
@@ -324,8 +326,11 @@ class UserProfileIndex(
     created = TimezoneAwareHaystackDateTimeField(model_attr='user__date_joined')
 
     # recommendation and similarity-related index fields
-    rec_topics = indexes.MultiValueField(boost=10.0)
-    rec_likes = indexes.MultiValueField(boost=10.0)
+    rec_topics = indexes.MultiValueField(boost=1.0)
+    rec_likes = indexes.MultiValueField(boost=5.0)
+    rec_attendances = indexes.MultiValueField(boost=3.0)
+    
+    REC_MORE_LIKE_THIS_FIELD_NAMES = ['rec_topics', 'rec_likes', 'rec_attendances']
 
     local_cached_attrs = ['_memberships_count']
 
@@ -341,8 +346,16 @@ class UserProfileIndex(
         like_tokens = []
         all_user_likes = get_hashed_user_likes()
         if obj.user.id in all_user_likes:
-            like_tokens = list(all_user_likes.get(obj.user.id))
+            like_tokens = [f'rec_{hashedlike}' for hashedlike in list(all_user_likes.get(obj.user.id))]
         return like_tokens
+    
+    def prepare_rec_attendances(self, obj):
+        # prefix attendending event IDs with string namespace so ids are analyzed as tokens rather than numbers
+        # `attending_event_ids` attendances are annotated in `self.index_queryset()`!
+        attending_tokens = []
+        if obj.attending_event_ids:
+            attending_tokens = [f'rec_eventattendance_{attending_event_id}' for attending_event_id in obj.attending_event_ids]
+        return attending_tokens
 
     def prepare_portals(self, obj):
         return list(obj.user.cosinnus_portal_memberships.values_list('group_id', flat=True))
@@ -397,6 +410,15 @@ class UserProfileIndex(
         qs = filter_active_users(qs, filter_on_user_profile_model=True)
         # select user object and media_tag which will definitely be accessed in prepare methods
         qs = qs.select_related('user', 'media_tag')
+        # annotate attending events for userprofiles as list of ids of events that the user is ATTENDANCE_GOING to
+        from cosinnus_event.models import EventAttendance
+        qs = qs.annotate(
+            attending_event_ids=ArrayAgg(
+                "user__cosinnus_event_attendances__event_id",
+                filter=Q(user__cosinnus_event_attendances__state=EventAttendance.ATTENDANCE_GOING),
+                distinct=True,
+            )
+        )
         return qs
 
     def should_update(self, instance, **kwargs):
