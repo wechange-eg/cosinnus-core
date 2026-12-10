@@ -301,72 +301,79 @@ def delete_group(groupid: str) -> Optional[OCSResponse]:
 def create_group_folder(name: str, group_id: str, group, raise_on_existing_name=True) -> Optional[OCSResponse]:
     """Creates a nextcloud groupfolder for the given group, sets its quota, and returns its
     nextcloud DB id."""
-    # First, check whether the name is already taken (workaround for bug in groupfolders)
-    response = _response_or_raise(
-        requests.get(
-            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/apps/groupfolders/folders',
-            headers=HEADERS,
-            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
-        )
-    )
 
-    # if a group folder with that name exists already in the NC, do nothing, as this is already our target folder
-    same_name_entries = (
-        [] if not response.data else [folder for folder in response.data.values() if folder['mount_point'] == name]
+    # try to create groupfolder
+    create_response = requests.post(
+        f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/apps/groupfolders/folders',
+        headers=HEADERS,
+        auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+        data={'mountpoint': name},
     )
-    if len(same_name_entries) > 0:
-        # we do however, check if the folder id is set in the cosinnus group!
+    if create_response.status_code == 400:
+        # mount point already exists
+        if raise_on_existing_name:
+            raise Exception('Nextcloud: A groupfolder with that name already exists')
+
+        # get all group folders, as there is no other API to get a folder-id for a group or name.
+        response = _response_or_raise(
+            requests.get(
+                f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/apps/groupfolders/folders',
+                headers=HEADERS,
+                auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+            )
+        )
+
+        # if a group folder with that name exists already in the NC, do nothing, as this is already our target folder
+        same_name_entries = (
+            [] if not response.data else [folder for folder in response.data.values() if folder['mount_point'] == name]
+        )
+        if len(same_name_entries) == 0:
+            raise Exception('Nextcloud: Could not create groupfolder, but no matching folder exists in NC!')
+        elif len(same_name_entries) > 1:
+            raise Exception('Nextcloud: Could not create groupfolder, multiple matching folders exists in NC!')
+
+        # exactly one folder exists, make sure the group-id matches
+        matching_group_folder = same_name_entries[0]
+        folder_groups = matching_group_folder.get('groups')
+        if folder_groups and isinstance(folder_groups, dict):
+            folder_groups = list(folder_groups.keys())
+
+        if len(folder_groups) > 1:
+            # folder has multiple groups
+            raise Exception('Nextcloud: Could not create groupfolder, matching NC folder has multiple groups assigned!')
+        elif len(folder_groups) == 1 and folder_groups != [group_id]:
+            raise Exception('Nextcloud: Could not create groupfolder, matching NC folder has another groups assigned!')
+
+        logger.info('group folder [%s] already exists, doing nothing', name)
+        # check if the folder id is set in the cosinnus group!
         if not group.nextcloud_groupfolder_id:
             logger.info('Group had its nextcloud groupfolder id missing - corrected it with matched folder!')
             group.nextcloud_groupfolder_id = int(same_name_entries[0].get('id'))
             group.save(update_fields=NEXTCLOUD_UPDATE_FIELDS)
 
-        if raise_on_existing_name:
-            raise ValueError('A groupfolder with that name already exists')
-        else:
-            logger.info('group folder [%s] already exists, doing nothing', name)
+        if len(folder_groups) == 0:
             # doing nothing except making sure the group has access to the folder
             # NOTE: Checking if the group has already access to the folder, as NextCloud returns 500 when adding an
             # existing group.
-            folder_groups = get_groupfolder_groups(group.nextcloud_groupfolder_id)
-            if group_id not in folder_groups:
-                add_group_access_for_folder(group_id, group.nextcloud_groupfolder_id)
-            return
+            add_group_access_for_folder(group_id, group.nextcloud_groupfolder_id)
+        return create_response
 
-    # create groupfolder
-    response = _response_or_raise(
-        requests.post(
-            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/apps/groupfolders/folders',
-            headers=HEADERS,
-            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
-            data={'mountpoint': name},
-        )
-    )
+    # raise on other errors during create, convert to ocs response
+    create_response = _response_or_raise(create_response)
 
     # save the groupfolder id (not the name,
     # that has been saved at group id generation time in `generate_group_nextcloud_groupfolder_name`)
-    folder_id = response.data['id']
-    if folder_id:
-        group.nextcloud_groupfolder_id = int(folder_id)
-        group.save(update_fields=NEXTCLOUD_UPDATE_FIELDS)
-    else:
-        logger.error(
-            'Nextcloud folder creation did not return a folder id!',
-            extra={
-                'group': group,
-                'folder_id': folder_id,
-            },
-        )
+    folder_id = create_response.data['id']
+    group.nextcloud_groupfolder_id = int(folder_id)
+    group.save(update_fields=NEXTCLOUD_UPDATE_FIELDS)
 
     # assign our group access to the groupfolder
     add_group_access_for_folder(group_id, folder_id)
 
     # set the quota for the group folder, if configured
-    latest_response = set_groupfolder_quota(folder_id)
-    if latest_response:
-        response = latest_response
+    set_groupfolder_quota(folder_id)
 
-    return response
+    return create_response
 
 
 def rename_group_folder(folder_id: int, new_name: str):
