@@ -293,6 +293,14 @@ class CosinnusGroupFormMixin(object):
         for app_name in app_registry:  # eg 'cosinnus_todo'
             # label for the checkbox is the app identifier translation
             app = app_name.split('_')[-1]  # eg 'todo'
+
+            # check if app setting is for widget only and the widget is disabled
+            if (
+                app_name in settings.COSINNUS_GROUP_APPS_WIDGET_SETTING_ONLY
+                and app_name in settings.COSINNUS_GROUP_APPS_WIDGET_DISABLED
+            ):
+                continue
+
             # filter for cosinnus app being deactivatable (and not group-only if this is not a group)
             if app_registry.is_deactivatable(app_name):
                 # Deprecated apps are only shown if active to allow deactivation.
