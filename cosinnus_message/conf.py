@@ -71,9 +71,6 @@ class CosinnusMessageDefaultSettings(AppConf):
         'Please post your request or question here. You can see the channel members by clicking the group icon at the top of the channel.'
     )
 
-    # whether to show the rocketchat group dashboard widget
-    COSINNUS_ROCKET_GROUP_WIDGET_ENABLED = True
-
     # whether to show a "Click here to show chat" message over the rocketchat group dashboard widget
     COSINNUS_ROCKET_GROUP_WIDGET_SHOW_ROADBLOCK = True
 

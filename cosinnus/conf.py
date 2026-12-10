@@ -519,6 +519,10 @@ class CosinnusConf(AppConf):
     GROUP_APPS_WIDGET_SETTING_ONLY = [
         'cosinnus_message',
     ]
+    # these apps group widget are disabled
+    # Note: This is fully implemented only for cosinnus_message, to extend to other widgets, adjust the respective
+    #       widget registration.
+    GROUP_APPS_WIDGET_DISABLED = []
     # these apps' widgets are not displayable on the microsite
     GROUP_APPS_WIDGETS_MICROSITE_DISABLED = [
         'cosinnus_cloud',
