@@ -56,7 +56,7 @@ class ExchangeSerializerMixin(serializers.Serializer):
         return obj.get('url') or obj.get('id')
 
     def get_mt_topics(self, obj):
-        return list(filter(None, [TOPIC_CHOICES_MAP.get(t, None) for t in obj['topics']]))
+        return [TOPIC_CHOICES_MAP[t] for t in obj['topics'] if t in TOPIC_CHOICES_MAP]
 
     def include_instance(self, obj):
         """Used by the backend to check if this instance should be included in the results."""
