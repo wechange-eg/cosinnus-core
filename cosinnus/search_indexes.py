@@ -325,11 +325,11 @@ class UserProfileIndex(
     user_id = indexes.IntegerField(model_attr='user__id')
     created = TimezoneAwareHaystackDateTimeField(model_attr='user__date_joined')
 
-    # recommendation and similarity-related index fields
+    # recommendation and similarity-related index fields, the boost value is used in the more-like-this query!
     rec_topics = indexes.MultiValueField(boost=1.0)
     rec_likes = indexes.MultiValueField(boost=5.0)
     rec_attendances = indexes.MultiValueField(boost=3.0)
-    
+
     REC_MORE_LIKE_THIS_FIELD_NAMES = ['rec_topics', 'rec_likes', 'rec_attendances']
 
     local_cached_attrs = ['_memberships_count']
@@ -338,7 +338,7 @@ class UserProfileIndex(
         # prefix topic IDs with string namespace so ids are analyzed as tokens rather than numbers
         topic_tokens = []
         if obj.media_tag.topics:
-            topic_tokens = [f'rec_topic_{topic_id}' for topic_id in obj.media_tag.topics.split(',')]
+            topic_tokens = [f'r_tpc_{topic_id}' for topic_id in obj.media_tag.topics.split(',')]
         return topic_tokens
 
     def prepare_rec_likes(self, obj):
@@ -346,15 +346,15 @@ class UserProfileIndex(
         like_tokens = []
         all_user_likes = get_hashed_user_likes()
         if obj.user.id in all_user_likes:
-            like_tokens = [f'rec_{hashedlike}' for hashedlike in list(all_user_likes.get(obj.user.id))]
+            like_tokens = [f'r_{hashedlike}' for hashedlike in list(all_user_likes.get(obj.user.id))]
         return like_tokens
-    
+
     def prepare_rec_attendances(self, obj):
         # prefix attendending event IDs with string namespace so ids are analyzed as tokens rather than numbers
         # `attending_event_ids` attendances are annotated in `self.index_queryset()`!
         attending_tokens = []
         if obj.attending_event_ids:
-            attending_tokens = [f'rec_eventattendance_{attending_event_id}' for attending_event_id in obj.attending_event_ids]
+            attending_tokens = [f'r_att_{attending_event_id}' for attending_event_id in obj.attending_event_ids]
         return attending_tokens
 
     def prepare_portals(self, obj):
@@ -412,9 +412,10 @@ class UserProfileIndex(
         qs = qs.select_related('user', 'media_tag')
         # annotate attending events for userprofiles as list of ids of events that the user is ATTENDANCE_GOING to
         from cosinnus_event.models import EventAttendance
+
         qs = qs.annotate(
             attending_event_ids=ArrayAgg(
-                "user__cosinnus_event_attendances__event_id",
+                'user__cosinnus_event_attendances__event_id',
                 filter=Q(user__cosinnus_event_attendances__state=EventAttendance.ATTENDANCE_GOING),
                 distinct=True,
             )

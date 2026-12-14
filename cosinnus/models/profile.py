@@ -110,6 +110,7 @@ class BaseUserProfileManager(models.Manager):
 
     def get_recommendations(self, user):
         # return self.get_recommendations_from_db(user)
+        # TODO: backfill too-few recommendation sets with DB-backed recommendations! (bootstrapping / empty profiles)
         return self.get_recommendations_from_index(user)
 
     def get_recommendations_from_index(self, user):
@@ -159,6 +160,7 @@ class BaseUserProfileManager(models.Manager):
 
         # TODO select found search profiles for simplicity
         profile_queryset = self.prefetch_related('user')
+
         profile_queryset = profile_queryset.filter(id__in=[sqs_profile.pk for sqs_profile in candidates])
         # reorder the model instances in the same order as the sqs candidates
         profile_map = dict([(profile.pk, profile) for profile in profile_queryset])
