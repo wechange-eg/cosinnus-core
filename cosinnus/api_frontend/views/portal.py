@@ -6,6 +6,7 @@ from django.core.cache import cache
 from django.db.models.aggregates import Count
 from django.db.models.query_utils import Q
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_str
 from django.utils.translation import get_language
@@ -656,6 +657,7 @@ class PortalSettingsView(APIView):
             'cosinnusV3FrontendEverywhereEnabled': settings.COSINNUS_V3_FRONTEND_EVERYWHERE_ENABLED,
             'matomoUrl': settings.PIWIK_SERVER_URL + 'matomo.js',
             'matomoSiteId': settings.PIWIK_SITE_ID,
+            'portalCustomStylesheetUrl': static(portal.custom_stylesheet_url),
             # 'setup': {'additionalSteps': ... }},  # set manually
             # 'theme': {...},  # set manually. example:
             # "theme": {"color": "blue", "loginImage": {"variant": "contained"}},
