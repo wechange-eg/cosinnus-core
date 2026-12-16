@@ -679,6 +679,7 @@ def define_cosinnus_base_settings(project_settings, project_base_path):
         'cosinnus_notifications.cron.DeleteOldNotificationAlerts',
         'cosinnus.cron.DeleteOldSentEmailLogs',
         'cosinnus_exchange.cron.PullData',
+        'cosinnus_cloud.cron.NextcloudSyncGroupMembers',
     ]
     # delete cronjob logs older than 30 days
     DJANGO_CRON_DELETE_LOGS_OLDER_THAN = 30

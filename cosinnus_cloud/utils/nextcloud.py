@@ -9,16 +9,24 @@ from urllib.parse import quote
 import requests
 from bs4 import BeautifulSoup
 from dateutil import parser
+from django.contrib.auth import get_user_model
 from oauth2_provider.models import Application
 
 from cosinnus.conf import settings
+from cosinnus.models import MEMBER_STATUS, CosinnusGroupMembership
 from cosinnus.models.group import CosinnusPortal
+from cosinnus.utils.group import get_cosinnus_group_model
 from cosinnus_cloud.models import CloudFile
 from cosinnus_cloud.utils.text import utf8_encode
 
 logger = logging.getLogger('cosinnus')
 
 _session = requests.Session()
+
+
+# Base Nextcloud group and folder fields.
+# When saving a field, we update all fields to fix potential field resets due to concurrent saves.
+NEXTCLOUD_UPDATE_FIELDS = ['nextcloud_group_id', 'nextcloud_groupfolder_name', 'nextcloud_groupfolder_id']
 
 
 class OCSResponse:
@@ -227,6 +235,21 @@ def remove_user_from_admin_group(userid: str) -> OCSResponse:
     return remove_user_from_group(userid, 'admin')
 
 
+def get_group_users(groupid):
+    """Get the Nextcloud group users.
+    :param groupid: Nextcloud group id
+    :return List of Nextcloud user id, or emtpy list.
+    """
+    response = _response_or_raise(
+        requests.get(
+            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/ocs/v2.php/cloud/groups/{groupid}/users?format=json',
+            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+            headers=HEADERS,
+        )
+    )
+    return response.data and response.data.get('users', []) or []
+
+
 def create_group(groupid: str) -> Optional[OCSResponse]:
     try:
         return _response_or_raise(
@@ -278,6 +301,48 @@ def delete_group(groupid: str) -> Optional[OCSResponse]:
         raise e
 
 
+def get_groups():
+    """Returns all groups in nextcloud."""
+    response = _response_or_raise(
+        requests.get(
+            f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/ocs/v2.php/cloud/groups',
+            auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+            headers=HEADERS,
+        )
+    )
+    return response.data.get('groups', [])
+
+
+def get_user_groups():
+    """Get details for all nextcloud users groups. Note: slow paginated nc query.
+    :return :Dictionary of a list of nc_group_id by user.
+    """
+    user_groups = {}
+
+    limit = 1000
+    offset = 0
+    while True:
+        response = _response_or_raise(
+            requests.get(
+                f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/ocs/v2.php/cloud/users/details?limit={limit}&offset={offset}',
+                auth=settings.COSINNUS_CLOUD_NEXTCLOUD_AUTH,
+                headers=HEADERS,
+            )
+        )
+        users = response.data.get('users')
+        if not users:
+            break
+        for user in users.values():
+            # ignore NC admin
+            if user['id'] == settings.COSINNUS_CLOUD_NEXTCLOUD_ADMIN_USERNAME:
+                continue
+            # ignore NC admin group
+            groups = [group for group in user['groups'] if group != 'admin']
+            user_groups[user['id']] = groups
+        offset += limit
+    return user_groups
+
+
 def create_group_folder(name: str, group_id: str, group, raise_on_existing_name=True) -> Optional[OCSResponse]:
     """Creates a nextcloud groupfolder for the given group, sets its quota, and returns its
     nextcloud DB id."""
@@ -299,7 +364,7 @@ def create_group_folder(name: str, group_id: str, group, raise_on_existing_name=
         if not group.nextcloud_groupfolder_id:
             logger.info('Group had its nextcloud groupfolder id missing - corrected it with matched folder!')
             group.nextcloud_groupfolder_id = int(same_name_entries[0].get('id'))
-            group.save(update_fields=['nextcloud_groupfolder_id'])
+            group.save(update_fields=NEXTCLOUD_UPDATE_FIELDS)
 
         if raise_on_existing_name:
             raise ValueError('A groupfolder with that name already exists')
@@ -328,7 +393,7 @@ def create_group_folder(name: str, group_id: str, group, raise_on_existing_name=
     folder_id = response.data['id']
     if folder_id:
         group.nextcloud_groupfolder_id = int(folder_id)
-        group.save(update_fields=['nextcloud_groupfolder_id'])
+        group.save(update_fields=NEXTCLOUD_UPDATE_FIELDS)
     else:
         logger.error(
             'Nextcloud folder creation did not return a folder id!',
@@ -891,3 +956,124 @@ def perform_fulltext_search(userid: str, query: str, page=1, page_size=20, *, se
 
 def get_permalink_for_file_id(id: int):
     return f'{settings.COSINNUS_CLOUD_NEXTCLOUD_URL}/f/{id}'
+
+
+def sync_group_members(group, dry_run=False):
+    """Sync the members of a group."""
+    from cosinnus_cloud.hooks import get_nc_user_id
+
+    users_removed = []
+    users_added = []
+
+    if not group.nextcloud_group_id:
+        return users_removed, users_added
+
+    # get portal group users
+    portal_user_ids = set(get_nc_user_id(member) for member in get_user_model().objects.filter(id__in=group.members))
+    # add special NC admin user that should be in all nextcloud groups
+    portal_user_ids.add(settings.COSINNUS_CLOUD_NEXTCLOUD_ADMIN_USERNAME)
+
+    # get nextcloud group users
+    nextcloud_user_ids = set(get_group_users(group.nextcloud_group_id))
+
+    # delete cloud group users that are not in portal group
+    users_in_cloud_not_in_portal = nextcloud_user_ids - portal_user_ids
+    for user_id in users_in_cloud_not_in_portal:
+        if not dry_run:
+            remove_user_from_group(user_id, group.nextcloud_group_id)
+        users_removed.append(user_id)
+
+    # add missing users portal group usrs to nextcloud group
+    users_in_portal_not_in_cloud = portal_user_ids - nextcloud_user_ids
+    for user_id in users_in_portal_not_in_cloud:
+        if not dry_run:
+            add_user_to_group(user_id, group.nextcloud_group_id)
+        users_added.append(user_id)
+
+    return users_removed, users_added
+
+
+def get_groups_with_members_out_of_sync():
+    """Returns a list of groups with out-of-sync members.
+    Only groups that exist in portal and Nextcloud are considered."""
+    groups_out_of_sync = set()
+    # get portal nextcloud group memberships
+    portal_groups = set()
+    portal_user_groups = {}
+    memberships = CosinnusGroupMembership.objects.prefetch_related('group')
+    memberships = memberships.exclude(group__nextcloud_group_id=None)
+    memberships = memberships.filter(status__in=MEMBER_STATUS)
+    for membership in memberships:
+        nc_user_id = f'wechange-{membership.user_id}'
+        portal_user_groups.setdefault(nc_user_id, [])
+        portal_user_groups[nc_user_id].append(membership.group.nextcloud_group_id)
+        portal_groups.add(membership.group.nextcloud_group_id)
+
+    # get nc group memberships
+    nc_user_groups = get_user_groups()
+    for nc_user_id, nc_groups in nc_user_groups.items():
+        # ignore users not in portal
+        if nc_user_id not in portal_user_groups:
+            continue
+
+        # ignore groups not in portal
+        nc_groups = portal_groups.intersection(nc_groups)
+
+        # get out of sync groups
+        group_diff = set(nc_groups).symmetric_difference(set(portal_user_groups[nc_user_id]))
+        if group_diff:
+            groups_out_of_sync.update(group_diff)
+
+    # ignore groups not in NC, as this is a separate problem
+    nextcloud_groups = get_groups()
+    groups_out_of_sync = groups_out_of_sync.intersection(nextcloud_groups)
+
+    return list(groups_out_of_sync)
+
+
+def sync_memberships(dry_run=False):
+    """Syncs all members of groups that exists in Nextcloud and portal."""
+    output = ''
+    counter = 0
+    errors = 0
+    users_added_count = 0
+    users_removed_count = 0
+
+    output += (
+        f'{"[dry-run] " if dry_run else ""}Checking users and fixing any missing or invalid group memberships ...\n'
+    )
+
+    groups_out_of_sync_nc_ids = get_groups_with_members_out_of_sync()
+    groups_out_of_sync = get_cosinnus_group_model().objects.filter(nextcloud_group_id__in=groups_out_of_sync_nc_ids)
+    total_groups = len(groups_out_of_sync)
+    output += f'{"[dry-run] " if dry_run else ""}{total_groups} groups are out of sync ...\n'
+    for group in groups_out_of_sync:
+        counter += 1
+        try:
+            users_removed, users_added = sync_group_members(group, dry_run=dry_run)
+            if dry_run:
+                output += (
+                    f'[dry-run]{counter}/{total_groups} group "{group.name} [{group.pk}]": '
+                    f'removed "{str(users_removed)}", added "{str(users_added)}".\n'
+                )
+            else:
+                output += (
+                    f'{counter}/{total_groups} group "{group.name} [{group.pk}]": '
+                    f'removed {len(users_removed)} users, added "{len(users_added)} users."\n'
+                )
+            users_removed_count += len(users_removed)
+            users_added_count += len(users_added)
+        except Exception as e:
+            if settings.DEBUG:
+                raise
+            errors += 1
+            output += (
+                f'{"[dry-run] " if dry_run else ""}'
+                f'{counter}/{total_groups} group "{group.name} [{group.pk}]": error during sync: {str(e)}\n'
+            )
+    output += (
+        f'{"[dry-run] " if dry_run else ""}'
+        f'Done! {counter}/{total_groups} out of sync groups processed, {users_added_count} groups members added, '
+        f'{users_removed_count} groups members removed  ({errors} Errors).\n'
+    )
+    return output

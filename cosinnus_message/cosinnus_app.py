@@ -25,7 +25,8 @@ def register():
             deactivatable=True,
             active_by_default=active_by_default,
         )
-        widget_registry.register('message', 'cosinnus_message.dashboard.EmbeddedRocketchatDashboardWidget')
+        if 'cosinnus_message' not in settings.COSINNUS_GROUP_APPS_WIDGET_DISABLED:
+            widget_registry.register('message', 'cosinnus_message.dashboard.EmbeddedRocketchatDashboardWidget')
         # makemessages replacement protection
         name = pgettext_lazy('the_app', 'Chat')  # noqa
     else:

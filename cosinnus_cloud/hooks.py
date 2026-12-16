@@ -11,7 +11,6 @@ from time import sleep
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.db.models.signals import post_delete, post_save
-from django.db.utils import DatabaseError
 from django.dispatch.dispatcher import receiver
 
 from cosinnus.conf import settings
@@ -233,7 +232,7 @@ def generate_group_nextcloud_field(group, field, save=True, force_generate=False
 
     setattr(group, field, unique_name)
     if save is True:
-        group.save(update_fields=[field])
+        group.save(update_fields=nextcloud.NEXTCLOUD_UPDATE_FIELDS)
     return unique_name
 
 
@@ -250,14 +249,10 @@ def initialize_nextcloud_for_group(group, send_initialized_signal=True, check_re
 
     # generate group if the group doesn't have one yet, or use the existing one
     generate_group_nextcloud_id(group, save=False)
-    try:
-        # we need to only update these fields, as otherwise we could get save conflicts
-        # if this method is called during group creation (m2m race conditions)
-        group.save(update_fields=['nextcloud_group_id'])
-    except DatabaseError as e:
-        # we ignore save errors if the field values were unchanged
-        if 'did not affect any rows' not in str(e):
-            raise
+
+    # we need to only update these fields, as otherwise we could get save conflicts
+    # if this method is called during group creation (m2m race conditions)
+    group.save(update_fields=nextcloud.NEXTCLOUD_UPDATE_FIELDS)
 
     logger.debug('Creating new group [%s] in Nextcloud.', group.nextcloud_group_id)
 
@@ -282,14 +277,10 @@ def initialize_nextcloud_for_group(group, send_initialized_signal=True, check_re
 
         # generate groupfolder name if the group doesn't have one yet, or use the existing one
         generate_group_nextcloud_groupfolder_name(group, save=False)
-        try:
-            # we need to only update these field, as otherwise we could get save conflicts
-            # if this method is called during group creation (m2m race conditions)
-            group.save(update_fields=['nextcloud_groupfolder_name'])
-        except DatabaseError as e:
-            # we ignore save errors if the field values were unchanged
-            if 'did not affect any rows' not in str(e):
-                raise
+
+        # we need to only update these field, as otherwise we could get save conflicts
+        # if this method is called during group creation (m2m race conditions)
+        group.save(update_fields=nextcloud.NEXTCLOUD_UPDATE_FIELDS)
 
         # create nextcloud group folder
         nextcloud.create_group_folder(
