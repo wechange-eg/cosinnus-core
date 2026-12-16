@@ -788,6 +788,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
 
     # css fields for custom portal styles
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     background_image = models.ImageField(
         _('Background Image'),
         help_text=_('Used for the background of the landing and CMS-pages'),
@@ -804,6 +805,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
         null=True,
     )
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     top_color = models.CharField(
         _('Main color'),
         help_text=_('Main background color (css hex value, with or without "#")'),
@@ -813,6 +815,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
         null=True,
     )
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     bottom_color = models.CharField(
         _('Gradient color'),
         help_text=_('Bottom color for the gradient (css hex value, with or without "#")'),
