@@ -481,15 +481,17 @@ class MainContentView(LanguageMenuItemMixin, APIView):
                 self.main_menu_icon = self.group.trans.ICON
 
         # match personal space views
-        personal_spaces_urls = [
-            reverse('cosinnus:user-dashboard'),
-            reverse('cosinnus:personal-calendar'),
-        ]
-        if not self.main_menu_label and any(
-            url.startswith(personal_space_url) for personal_space_url in personal_spaces_urls
-        ):
-            self.main_menu_label = _('Personal Space')
-            self.main_menu_icon = 'fa-home'
+        if not self.main_menu_label:
+            personal_spaces_urls = [
+                reverse('cosinnus:user-dashboard'),
+            ]
+            if settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED:
+                personal_spaces_urls += [
+                    reverse('cosinnus:personal-calendar'),
+                ]
+            if any(url.startswith(personal_space_url) for personal_space_url in personal_spaces_urls):
+                self.main_menu_label = _('Personal Space')
+                self.main_menu_icon = 'fa-home'
 
         # match map
         if not self.main_menu_label and url.startswith(reverse('cosinnus:map')):
