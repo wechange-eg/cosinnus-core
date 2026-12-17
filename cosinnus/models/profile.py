@@ -44,6 +44,7 @@ from cosinnus.models.managed_tags import CosinnusManagedTag, CosinnusManagedTagA
 from cosinnus.models.membership import MEMBER_STATUS
 from cosinnus.models.mixins.indexes import IndexingUtilsMixin
 from cosinnus.models.mixins.translations import TranslateableFieldsModelMixin
+from cosinnus.models.recommendations import RecommendationsManagerMixin
 from cosinnus.models.tagged import LikeableObjectMixin, LikeObject
 from cosinnus.utils.files import get_avatar_filename, image_thumbnail, image_thumbnail_url
 from cosinnus.utils.group import get_cosinnus_group_model, get_default_user_group_ids
@@ -85,8 +86,11 @@ PROFILE_SETTING_FORCE_LOGOUT_TIMESTAMP = 'force_logout_timestamp'
 PROFILE_DYNAMIC_FIELDS_CONTACTS = 'contact_infos'
 
 
-class BaseUserProfileManager(models.Manager):
+class BaseUserProfileManager(models.Manager, RecommendationsManagerMixin):
     use_for_related_fields = True
+
+    # the minimum number of recommendations to return for RecommendationsManagerMixin
+    RECOMMENDATIONS_MINIMUM = 10
 
     def get_for_user(self, user):
         """
@@ -108,12 +112,7 @@ class BaseUserProfileManager(models.Manager):
             return profile
         raise TypeError('user must be of type int or Model but is %s' % type(user))
 
-    def get_recommendations(self, user):
-        # return self.get_recommendations_from_db(user)
-        # TODO: backfill too-few recommendation sets with DB-backed recommendations! (bootstrapping / empty profiles)
-        return self.get_recommendations_from_index(user)
-
-    def get_recommendations_from_index(self, user):
+    def _get_recommendations_from_index(self, user):
         profile = user.cosinnus_profile
         MAX_RECOMMENDATIONS = 10
         MAX_DISTANCE_CANDIDATES = 100
@@ -123,8 +122,6 @@ class BaseUserProfileManager(models.Manager):
         sqs = SearchQuerySet().models(get_user_profile_model()).more_like_this(profile)
         sqs = filter_searchqueryset_for_read_access(sqs, user)
         sqs = filter_searchqueryset_for_portal(sqs, portals=[CosinnusPortal.get_current().id])
-
-        # TODO exclude own instance? or does more like this do this automatically?
 
         # TODO filter for location, but don't do this for users, only for events etc
         do_rank_location = False
@@ -169,7 +166,7 @@ class BaseUserProfileManager(models.Manager):
         ret = [profile_map.get(int(sqs_profile.pk)) for sqs_profile in candidates]
         return ret
 
-    def get_recommendations_from_db(self, user):
+    def _get_recommendations_from_db(self, user):
         # prefetch user
         queryset = self.prefetch_related('user')
 
