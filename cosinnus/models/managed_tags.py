@@ -514,6 +514,11 @@ class CosinnusManagedTag(models.Model):
             return False
         return managed_tag
 
+    @classmethod
+    def get_paired_group_pks(cls):
+        managed_tags = cls.objects.all_in_portal_cached()
+        return [tag.paired_group_id for tag in managed_tags]
+
 
 class CosinnusManagedTagAssignmentModelMixin(object):
     """Mixin for models that can have CosinnusManagedTagAssignments assigned.

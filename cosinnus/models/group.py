@@ -48,7 +48,7 @@ from cosinnus.conf import settings
 from cosinnus.core import signals
 from cosinnus.core.registries.attached_objects import attached_object_registry
 from cosinnus.core.registries.group_models import group_model_registry
-from cosinnus.models.managed_tags import CosinnusManagedTagAssignmentModelMixin
+from cosinnus.models.managed_tags import CosinnusManagedTag, CosinnusManagedTagAssignmentModelMixin
 from cosinnus.models.membership import (
     MEMBER_STATUS,
     MEMBERSHIP_ADMIN,
@@ -516,9 +516,7 @@ class CosinnusGroupManager(models.Manager):
 
         # ignore managed tags groups if they are considers default groups
         if settings.COSINNUS_MANAGED_TAGS_GROUPS_ARE_DEFAULT_GROUPS:
-            managed_tags = user.cosinnus_profile.get_managed_tags()
-            paired_groups_ids = [tag.paired_group.id for tag in managed_tags if tag.paired_group]
-            user_groups = [group for group in user_groups if group.id not in paired_groups_ids]
+            user_groups = [group for group in user_groups if group.id not in CosinnusManagedTag.get_paired_group_pks()]
 
         return user_groups
 
@@ -540,9 +538,7 @@ class CosinnusGroupManager(models.Manager):
         user_groups = [group for group in user_groups if group.id not in default_user_group_ids]
 
         # exclude managed tag groups
-        managed_tags = user.cosinnus_profile.get_managed_tags()
-        paired_groups_ids = [tag.paired_group.id for tag in managed_tags if tag.paired_group]
-        user_groups = [group for group in user_groups if group.id not in paired_groups_ids]
+        user_groups = [group for group in user_groups if group.id not in CosinnusManagedTag.get_paired_group_pks()]
 
         # consider only projects and groups
         user_groups = [
@@ -577,9 +573,7 @@ class CosinnusGroupManager(models.Manager):
         queryset = queryset.exclude(pk__in=default_user_group_ids)
 
         # exclude managed tag groups
-        managed_tags = user.cosinnus_profile.get_managed_tags()
-        paired_groups_ids = [tag.paired_group.id for tag in managed_tags if tag.paired_group]
-        queryset = queryset.exclude(pk__in=paired_groups_ids)
+        queryset = queryset.exclude(pk__in=CosinnusManagedTag.get_paired_group_pks())
 
         # exclude groups without description
         queryset = queryset.exclude(description=None).exclude(description='')
@@ -788,6 +782,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
 
     # css fields for custom portal styles
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     background_image = models.ImageField(
         _('Background Image'),
         help_text=_('Used for the background of the landing and CMS-pages'),
@@ -804,6 +799,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
         null=True,
     )
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     top_color = models.CharField(
         _('Main color'),
         help_text=_('Main background color (css hex value, with or without "#")'),
@@ -813,6 +809,7 @@ class CosinnusPortal(BBBRoomMixin, MembersManagerMixin, TranslateableFieldsModel
         null=True,
     )
     # DEPRECATED! Should not be used anymore!
+    # note: still used as of now in some portals via the `portal_custom_styles.css` template!
     bottom_color = models.CharField(
         _('Gradient color'),
         help_text=_('Bottom color for the gradient (css hex value, with or without "#")'),
@@ -2090,7 +2087,14 @@ class CosinnusBaseGroup(
 
     @property
     def is_default_user_group(self):
-        return self.slug in get_default_user_group_slugs()
+        if self.slug in get_default_user_group_slugs():
+            return True
+        elif settings.COSINNUS_MANAGED_TAGS_GROUPS_ARE_DEFAULT_GROUPS and any(
+            paired_group_pk == self.pk for paired_group_pk in CosinnusManagedTag.get_paired_group_pks()
+        ):
+            # TODO: check the other managed-tags function on profile
+            return True
+        return False
 
     @property
     def is_forum_group(self):
