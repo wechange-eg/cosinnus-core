@@ -89,30 +89,35 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
             return render_to_string('cosinnus/v2/urls/conference_premium_booking_url.html')
         return ''
 
+    def _events_app_disabled(self, obj):
+        return 'cosinnus_event' in obj.get_deactivated_apps()
+
     def get_events_calendar_url(self, obj):
-        calendar_url = None
-        if settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED:
-            calendar_url = group_aware_reverse('cosinnus:event:calendar', kwargs={'group': obj})
-        return calendar_url
+        if not settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED or self._events_app_disabled(obj):
+            return None
+        return group_aware_reverse('cosinnus:event:calendar', kwargs={'group': obj})
 
     def get_events_nextcloud_calendar_url(self, obj):
+        if not settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED or self._events_app_disabled(obj):
+            return None
         user = self.context['request'].user
-        nextcloud_calender_url = None
-        if settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED:
-            nextcloud_calender_url = obj.get_user_nextcloud_calendar_url(user)
-        return nextcloud_calender_url
+        return obj.get_user_nextcloud_calendar_url(user)
 
     def get_events_ical_url(self, obj):
         """Returns the group calendar public event ical feed."""
-        if 'cosinnus_event' in obj.get_deactivated_apps():
-            return ''
+        if self._events_app_disabled(obj):
+            return None
         return group_aware_reverse('cosinnus:team-feed', kwargs={'team_id': obj.id})
 
     def get_events_publish_url(self, obj):
         """Return the publish-url of the private NextCloud calendar."""
+        if not settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED or self._events_app_disabled(obj):
+            return None
         return obj.nextcloud_calendar_publish_url
 
     def get_events_event_message(self, obj):
+        if self._events_app_disabled(obj):
+            return None
         return settings.COSINNUS_EVENT_V3_CALENDAR_EVENT_MESSAGE
 
     def get_events_event_description_required(self, obj):
@@ -120,6 +125,8 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
 
     def get_events_migration_url(self, obj):
         """Returns the calendar migration URL if it should be shown to the current user."""
+        if not settings.COSINNUS_EVENT_V3_CALENDAR_ENABLED or self._events_app_disabled(obj):
+            return None
         migration_url = None
         user = self.context['request'].user
         if check_object_write_access(obj, user):
