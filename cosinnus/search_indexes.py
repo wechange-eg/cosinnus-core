@@ -353,6 +353,18 @@ class UserProfileIndex(
         # prefix attendending event IDs with string namespace so ids are analyzed as tokens rather than numbers
         # `attending_event_ids` attendances are annotated in `self.index_queryset()`!
         attending_tokens = []
+        # if this object has not been bulk indexed but update_index() or update_object() is being called solo on it,
+        # manually add the attending events annotation we do in `index_queryset()`
+        if not hasattr(obj, 'attending_event_ids'):
+            from cosinnus_event.models import EventAttendance
+
+            obj.attending_event_ids = list(
+                set(
+                    (obj.user.cosinnus_event_attendances.filter(state=EventAttendance.ATTENDANCE_GOING)).values_list(
+                        'event_id', flat=True
+                    )
+                )
+            )
         if obj.attending_event_ids:
             attending_tokens = [f'r_att_{attending_event_id}' for attending_event_id in obj.attending_event_ids]
         return attending_tokens

@@ -1291,6 +1291,8 @@ def assign_attendance_view(request, group, slug):
             result_state = attendance.state
         # update search index for the event to reindex it
         event.update_index()
+        # update user profile index for their attendance change for recommendations
+        user.cosinnus_profile.update_index()
 
     except Exception as e:
         logger.error(

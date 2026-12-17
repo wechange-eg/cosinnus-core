@@ -356,6 +356,9 @@ class CosinnusCalendarEventAttendanceSerializer(serializers.Serializer):
             # user not attending, but event attendance exists, set state to "not going"
             user_attendance.state = EventAttendance.ATTENDANCE_NOT_GOING
             user_attendance.save()
+
+        # update user profile index for their attendance change for recommendations
+        user.cosinnus_profile.update_index()
         return instance
 
 
