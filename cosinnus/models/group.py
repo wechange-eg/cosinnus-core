@@ -2087,7 +2087,14 @@ class CosinnusBaseGroup(
 
     @property
     def is_default_user_group(self):
-        return self.slug in get_default_user_group_slugs()
+        if self.slug in get_default_user_group_slugs():
+            return True
+        elif settings.COSINNUS_MANAGED_TAGS_GROUPS_ARE_DEFAULT_GROUPS and any(
+            paired_group_pk == self.pk for paired_group_pk in CosinnusManagedTag.get_paired_group_pks()
+        ):
+            # TODO: check the other managed-tags function on profile
+            return True
+        return False
 
     @property
     def is_forum_group(self):

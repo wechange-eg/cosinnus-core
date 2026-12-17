@@ -22,6 +22,7 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
         choices=get_tag_object_model().TOPIC_CHOICES,
         read_only=True,
     )
+    is_default_group = serializers.BooleanField(source='is_forum_or_default_user_group', read_only=True)
 
     # BBB settings
     bbb_available = serializers.SerializerMethodField()
@@ -48,6 +49,7 @@ class CosinnusGroupSettingsSerializer(serializers.ModelSerializer):
             'name',
             'url',
             'topics',
+            'is_default_group',
             'bbb_available',
             'bbb_restricted',
             'bbb_premium',
