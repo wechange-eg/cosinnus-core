@@ -502,8 +502,14 @@ class MainContentView(LanguageMenuItemMixin, APIView):
             else:
                 self.main_menu_icon = self.group.trans.ICON
 
-        # match personal dashboard
-        if not self.main_menu_label and url.startswith(reverse('cosinnus:user-dashboard')):
+        # match personal space views
+        personal_spaces_urls = [
+            reverse('cosinnus:user-dashboard'),
+            reverse('cosinnus:personal-calendar'),
+        ]
+        if not self.main_menu_label and any(
+            url.startswith(personal_space_url) for personal_space_url in personal_spaces_urls
+        ):
             self.main_menu_label = _('Personal Space')
             self.main_menu_icon = 'fa-home'
 

@@ -2092,7 +2092,6 @@ class CosinnusBaseGroup(
         elif settings.COSINNUS_MANAGED_TAGS_GROUPS_ARE_DEFAULT_GROUPS and any(
             paired_group_pk == self.pk for paired_group_pk in CosinnusManagedTag.get_paired_group_pks()
         ):
-            # TODO: check the other managed-tags function on profile
             return True
         return False
 
