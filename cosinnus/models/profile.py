@@ -163,8 +163,13 @@ class BaseUserProfileManager(models.Manager, RecommendationsManagerMixin):
         profile_map = dict([(profile.pk, profile) for profile in profile_queryset])
         # FIXME later on use a recommendation serializer that can handle both userprofiles and searched user indexes
 
-        ret = [profile_map.get(int(sqs_profile.pk)) for sqs_profile in candidates]
-        return ret
+        # return userprofile instances in the same order of their index results and attach their score for debugging
+        returned_items = []
+        for sqs_profile in candidates:
+            item = profile_map.get(int(sqs_profile.pk))
+            setattr(item, 'score', sqs_profile.score)
+            returned_items.append(item)
+        return returned_items
 
     def _get_recommendations_from_db(self, user):
         # prefetch user

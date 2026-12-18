@@ -649,10 +649,11 @@ class CosinnusUserProfileRecommendationSerializer(serializers.ModelSerializer):
     avatar = serializers.URLField(source='get_avatar_thumbnail_url', read_only=True)
     url = serializers.URLField(source='get_absolute_url', read_only=True)
     membership_count = serializers.SerializerMethodField()
+    score = serializers.FloatField(read_only=True, default=-1.0)
 
     class Meta:
         model = get_user_profile_model()
-        fields = ('name', 'description', 'avatar', 'url', 'membership_count')
+        fields = ('name', 'description', 'avatar', 'url', 'membership_count', 'score')
 
     def get_membership_count(self, obj):
         return len(get_cosinnus_group_model().objects.get_for_user_pks(obj.user))
